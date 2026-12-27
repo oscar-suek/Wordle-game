@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Wordle</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --text: #000000;
+    --sub: #818384;
+    --line: #d7dadc;
+    --absent: #787c7e;
+    --present: #c9b458;
+    --correct: #6aaa64;
+    --key-absent: #d7dadc;
+    --key-text: #ffffff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  header {
+    width: 100%;
+    max-width: 500px;
+    padding: 0 8px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+  }
+  header h1 {
+    font-size: 1.4rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    text-align: center;
+  }
+  .hdr-btn {
+    background: none;
+    border: none;
+    color: var(--sub);
+    cursor: pointer;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    padding: 12px 4px;
+    letter-spacing: 0.05em;
+  }
+  .hdr-btn:hover { color: var(--text); }
+  .hdr-btn.right { text-align: right; justify-self: end; }
+
+  main { width: 100%; max-width: 500px; padding: 0 8px; flex: 1; display: flex; flex-direction: column; }
+
+  .toast {
+    height: 34px;
+    margin: 8px 0 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    text-align: center;
+  }
+  .toast.err { color: #c9302c; }
+  .toast.good { color: #6aaa64; }
+
+  #board { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .row { display: flex; gap: 6px; justify-content: center; }
+  .tile {
+    width: 62px; height: 62px;
+    border: 2px solid var(--line);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.9rem; font-weight: 700; text-transform: uppercase;
+    perspective: 400px;
+    transition: transform 0.3s ease, border-color 0.15s ease, background-color 0.3s ease, color 0.15s ease;
+    user-select: none;
+  }
+  @media (max-width: 500px) {
+    .tile { width: 15vw; height: 15vw; font-size: 1.5rem; }
+  }
+  .tile.filled { border-color: var(--sub); }
+  .tile.flip { transform: rotateX(90deg); }
+  .tile.correct { background: var(--correct); border-color: var(--correct); color: #fff; }
+  .tile.present { background: var(--present); border-color: var(--present); color: #fff; }
+  .tile.absent  { background: var(--absent);  border-color: var(--absent);  color: #fff; }
+  .tile.pop { animation: pop 0.12s ease; }
+  @keyframes pop { 50% { transform: scale(1.06); } }
+
+  #keyboard { display: flex; flex-direction: column; gap: 6px; user-select: none; margin-bottom: 12px; }
+  .krow { display: flex; gap: 5px; justify-content: center; }
+  .key {
+    flex: 1 1 0;
+    max-width: 34px;
+    height: 52px;
+    border: none;
+    border-radius: 2px;
+    background: var(--sub);
+    color: var(--bg);
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease, transform 0.06s ease;
+  }
+  .key:active { transform: scale(0.96); }
+  .key.wide { max-width: 50px; flex: 1.55 1 0; font-size: 0.68rem; }
+  .key.correct { background: var(--correct); color: #fff; }
+  .key.present { background: var(--present); color: #fff; }
+  .key.absent  { background: var(--key-absent); color: #b0b3b5; }
+  @media (max-width: 500px) { .key { height: 46px; font-size: 0.75rem; } }
+
+  #btn-hard {
+    display: block;
+    margin: 0 auto 14px;
+    background: none;
+    border: none;
+    color: var(--sub);
+    font: inherit;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  #btn-hard:hover { color: var(--text); }
+
+  #banner {
+    position: fixed; inset: 0;
+    background: rgba(255,255,255,0.92);
+    display: none; align-items: center; justify-content: center;
+    padding: 20px;
+    z-index: 50;
+  }
+  #banner.show { display: flex; }
+  .modal { width: 100%; max-width: 380px; text-align: center; }
+  .modal h2 { font-size: 1.6rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 18px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 20px; }
+  .stat b { display: block; font-size: 1.5rem; }
+  .stat span { font-size: 0.7rem; text-transform: uppercase; color: var(--sub); letter-spacing: 0.04em; }
+  .dist { display: flex; flex-direction: column; gap: 3px; margin-bottom: 20px; }
+  .dist div { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; }
+  .dist i { font-style: normal; width: 14px; color: var(--sub); }
+  .dist u { text-decoration: none; height: 22px; background: var(--correct); color: #fff; display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; min-width: 24px; border-radius: 2px; }
+  .modal button {
+    border: none; border-radius: 2px; padding: 11px 22px; margin: 4px;
+    background: var(--correct); color: #fff; font-weight: 700; font-size: 0.85rem;
+    text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer;
+  }
+  .modal button.alt { background: transparent; color: var(--text); border: 2px solid var(--line); }
+  .modal button:hover { filter: brightness(1.1); }
+  #share-out {
+    display: none; margin-top: 14px; width: 100%; height: 90px;
+    font-family: inherit; font-size: 0.72rem; padding: 8px;
+    border: 2px solid var(--line); background: transparent; color: var(--text); resize: none;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <button class="hdr-btn" id="btn-stats">Stats</button>
+  <h1>Wordle</h1>
+  <button class="hdr-btn right" id="btn-new">New game</button>
+</header>
+
+<main>
+  <div class="toast" id="toast"></div>
+  <div id="board"></div>
+  <div id="keyboard"></div>
+  <button id="btn-hard">Hard mode: off</button>
+
+</main>
+
+<div id="banner">
+  <div class="modal" id="modal"></div>
+</div>
+
+<script>
+const WORDS = `
+  aback abbey abide abort abuse adept adobe adopt agate agile alder alien
+    align alive alley aloft alone aloud amber amble amend amino ample amuse
+    angel anger angle ankle annex antic anvil aorta aphid apple apply apron
+    arbor ardor arena argue arose array arrow arson ashed aside aspen asset
+    atlas atoll attic audio audit avert avian avoid await awake award aware
+    awash awoke bacon badge bagel balmy banjo barge basic basil basin basis
+    batch bathe baton bayou beach beads beast began begun being belch belly
+    below bench berry berth bevel bidet bigot bilge bills binge bingo birch
+    birds bison bitch blond blunt blurb blush bogus boned bones booky boost
+    booth booze borax boron bound bowel boxer brace braid brain brake brand
+    bread break bream breed brick bride brief brine bring brink brisk broad
+    broil broke brood brook broom broth brown brunt brush brute buddy buggy
+    bugle build built bulge bulks bully bunch bunny buoys burly burnt burst
+    bushy butch buyer bylaw bytes cabin cable cadet cadre camel cameo canal
+    candy canoe canon caper carol carry carts carve caste catch cater cause
+    caves cease cedar chase chasm cheap cheat check cheek cheer chess chest
+    chief child chili chill chime china chirp chive choir choke chord chore
+    chose chuck chunk churn chute cider cigar cinch circa civic civil claim
+    clamp clang clank clash clasp class clean clear cleat cleft clerk click
+    cliff climb cling clink cloak clock clone close cloth cloud clout clove
+    clown cluck clump clung coach coast cobra cocoa coder cogin colon color
+    colts comet comic comma coral corny couch cough could count court cover
+    covet crack craft cramp crane crank crany crate crave crawl craze crazy
+    creak cream credo creed creek creep crepe crept crest crick crime crimp
+    crisp croak crock crook croon cross crowd crown crumb crush crust crypt
+    cubic curio curly curry curse curve curvy cushy cuspy cutie cycle cynic
+    daisy dally dance dandy datum daunt dealt death debit debut decal decay
+    decor decoy defer deity delay delta demon denim dense depot depth derby
+    deter detox devil diary dicey digit dimly diner dingo dingy dirge dirty
+    disco dishy dizzy dodge dogma doing dolly donor donut doubt dough dowdy
+    dowel downy dozen draft drain drake drama drank drape drawl drawn dread
+    dream dress dried drier drift drill drink drive droll drone drool droop
+    drove drown drums drunk dryer ducal ducky dully dummy dumps dusty dwarf
+    dwell dying eager eagle early earth easel eaten eater ebony edict eerie
+    egret eject elate elbow elder elect elegy elite elope elude ember emcee
+    empty enact ended endow enemy ennui ensue enter entry equal equip erase
+    erect erode error erupt essay ether ethic ethos evade event every evict
+    evoke exact exalt excel exert exile exist expel extra exult fable faint
+    fairy faith false fancy fangy fatal fault fauna favor feast fecal feign
+    feint felon femur fence feral ferry fetal fetch fever fewer fiber fiery
+    fifth fight filch filet filly filmy filth final finch finer finis fiord
+    first fishy fixed flack flair flake flaky flank flare flash flask fleck
+    fleet flesh flick flier fling flint flirt float flock flood floor flora
+    floss flour flout flown fluke flume flung flunk flush flute foamy foggy
+    foist folio folly foray force forge forgo forte forth forty forum found
+    foyer frail frame frank fraud freak freed fresh friar fried frill frisk
+    frock frond front frost froth frown froze fruit fudge fugue fully fumes
+    funds fungi funky funny furor furry fuzzy gable gaily gamma gauge gaunt
+    gauze gavel gecko genie genre ghost ghoul giant giddy girth given giver
+    glade gland glare glass glaze gleam glean glide gloat globe gloom glory
+    gloss glove glows glump gnash gnome going gonna gouge gourd grace grade
+    graft grail grain grand grant grape graph grasp grass grate grave gravy
+    graze great greed green greet grief grill grimy grind gripe grist groan
+    groin groom grope gross group grout grove growl grown gruff grunt guard
+    guava guess guest guide guild guile guilt guise gulch gully gumbo gummy
+    guppy gusto gusty gutsy habit hairy halve handy happy hardy harem harsh
+    haste hasty hatch haunt haven havoc hazel heard heart heave hedge hefty
+    heist hello herbs heron hilly hinge hippo hitch hoard hobby hoist holly
+    honey honor horde horse hotel hound house hover human humid humor hunch
+    hurry husky hutch hydra hyena hying hypha icing ideal idiom idled idler
+    igloo image imbue impel imply inane inbox incur inept inert infer ingot
+    inlay inlet inner input inter irate irony islet issue itchy ivory jaunt
+    jelly jerky jetty jewel jiffy joint joker jolly joust judge juice juicy
+    jukka jumbo jumpy junta juror kappa karma kayak kebab knack knave knead
+    kneel knelt knife knock knoll koala kudos label labor laden ladle lance
+    lanky lapse larva laser lasso latch later lathe latte laugh layer leach
+    leafy leaky leant leapt learn lease leash least leave ledge leech leery
+    lefty legal lemon lemur level lever libel light liken lilac limbo limit
+    linen liner lingo lipid liter lithe litus liver livid llama loach loath
+    lobby local locus lodge lofty logic loose lorry loser louse lousy lover
+    lower loyal lucid lucky lumen lumpy lunar lunch lunge lupin lurch lurid
+    lusty lying macaw macho macro madam magic magma maize major maker mambo
+    mamma mango mangy mania manic manor maple march marsh mason match matte
+    mauve maxim maybe mayor meant medal media medic melee melon mercy merge
+    merit merry messy metal meter metro micro midge midst might milky mimic
+    mince miner minor minty minus mirth miser mixer modal model modem moist
+    molar money month moody moose moral moron morph mossy motel motif motor
+    motto mould mound mount mourn mouse mousy mouth mover movie mower mucus
+    muddy mulch mummy mural murky mushy music musky musty myrrh nacho nadir
+    naive nasty natal naval navel needy neigh nerve never newer newly niche
+    nicks niece night ninja ninth nippy noble nobly nodal noise noisy nomad
+    noose north nosey notch noted novel nudge nurse nutty nylon nymph oakum
+    oasis obese occur ocean octal octet odder oddly odeum offer often olden
+    older olive omega onion onset opera opine opium optic orbit order organ
+    other otter ought ounce outdo outer outgo ovary overt owing owled owner
+    oxide ozone paced paddy pagan paint palmy palsy panda panel panic pansy
+    pants papal paper parch parka parse party pasta paste pasty patch patel
+    patio patsy pause pavly pawns peach pecan pedal penal pence penny peony
+    perch peril perky pesky petal petty phase phone photo piano picky piece
+    piety piggy pilaf pinch pinky pinto piper pitch pivot pixel pizza place
+    plaid plain plait plane plank plant plate plaza plead pleat plied pluck
+    plumb plume plump plunk plush poems point poise poker polar polka polly
+    ponce ponds poods poppy porch pored porky posit posse pouch pound pouty
+    power prank prawn preen press price prick pride prime primp print prism
+    privy prize probe prone prong proof props prose proud prove prowl proxy
+    prude prune pryse pudgy puffy pulpy pulse punch pupil puppy puree purge
+    purty pushy putty pygmy quack quail quake qualm quart quash quasi queen
+    queer quell query quest queue quick quiet quill quilt quirk quirt quits
+    quota quote rabid racey radar radio radix ragey rainy raise rajah rally
+    ramen ranch range rapid raspy ratio ratty raven rayon reach react ready
+    realm rearm rebel rebus recur redid refer regal reign relax relay relic
+    remit renal renew repay reply rerun reset resin retch retro reuse revel
+    rhino rhyme rider ridge rifle right rigid rigor rinse ripen riser risky
+    rival river roast robin robot rocky rogue roman roomy roost roped rotor
+    rouge rough round rouse route rover rowdy royal ruddy ruder rugby ruler
+    rumba rumor rural rusey rusty sable sadly safer saint salad sally salon
+    salsa salty salve sandy saner sappy sassy satin satyr sauce saucy sauna
+    savor savvy scald scale scalp scaly scamp scant scare scarf scary scene
+    scent scoff scold scone scoop scoot scope score scorn scour scout scowl
+    scrap scree screw scrub scuba scuff seams sears sedan segue seize sense
+    sepia serif serum serve setup seven sever sewer shack shade shady shaft
+    shake shaky shale shall shame shank shape shard share shark sharp shave
+    shawl shear sheen sheep sheer sheet shelf shell shied shift shine shiny
+    shire shirk shirt shoal shock shone shook shoot shore shorn short shout
+    shove shown showy shrew shrub shrug shuck shunt shush shyly siege sieve
+    sifts silky silly since sinew singe siren sissy sixth sixty sized sizes
+    skews skewy skids skied skier skies skiff skill skimp skirt skulk skull
+    skunk slack slain slant slaps slash slats slave sleek sleep sleet slept
+    slice slick slide slime slimy sling slink slope sloth slump slurp slush
+    slyly smack small smart smash smear smell smelt smile smirk smite smith
+    smock smoke smoky snack snail snake snaky snare snarl sneak sneer snide
+    sniff snipe snoop snore snort snout snowy snuck snuff soapy sober socks
+    soggy solar solid solve sonar sonic sooty sorry sound south space spade
+    spank spare spark spasm spawn speak spear speck speed spell spend spent
+    sperm spice spicy spied spies spiff spill spilt spine spire spite splat
+    split spoil spoke spoof spook spool spoon spore sport spout spray spree
+    sprig spurn spurt squad squat squib stack staff stage staid stain stair
+    stake stale stalk stall stamp stand stank stare stark start stash state
+    stave stead steak steal steam steed steel steep steer stein stern stick
+    stiff still stilt sting stink stint stock stoic stoke stole stomp stone
+    stony stood stool stoop store stork storm story stout stove strap straw
+    stray strip strut stuck study stuff stump stung stunt style suave sugar
+    suite sulky sunny super surer surge surly sushi swami swamp swarm swath
+    swear sweat sweep sweet swell swept swill swine swing swipe swirl swish
+    swoon swoop sword swore sworn synod syrup tabby table tacky taffy tally
+    talon tamer tango tangy taper tapir tardy tarot taste tasty tatty taunt
+    tawny teach tease teddy teeth tempo tempt tenor tense tenth tepid thank
+    theft their theme there these thick thief thigh thing think third thong
+    thorn those three threw throb throw thumb thump thyme tiara tibia tidal
+    tiger tight tilde timer timid tipsy titan tithe title toast today toddy
+    token tonal tonic tooth topaz topco topic torch torso total totem touch
+    tough towel tower toxic toxin trace track tract trade trail train trait
+    tramp trash trawl tread treat trend triad trial tribe trice trick tried
+    trill trite troll troop trout truce truck truly trump trunk truss trust
+    truth tubby tubed tubes tulip tumor tunic turbo tutor twang tweak tweed
+    tweet twice twine twins twirl twist tying udder ulcer ultra umbra uncle
+    uncut under undid undue unfit unify union unite unity unlit untie until
+    unwed upper upset urban urged urine usage usher usual usurp utile utter
+    vague valet valid valor value valve vapid vapor vault vegan venom venue
+    verge verse verso verve vicar video vigil vigor villa vinyl viola viper
+    viral virus visit visor vista vital vivid vocal vodka vogue voice voila
+    voter vouch vowel wader wafer wager wagon waist waive waltz warty watch
+    water waver waxen weave wedge weedy weigh weird whale wharf wheat wheel
+    where which whiff while whine whirl whisk white whole whoop whose widen
+    wider widow width wield wight wimpy wince winch windy wiper wired wiser
+    wispy witch withe witty woken woman women woody wooer wooly woozy wordy
+    world worry worse worst worth would wound woven wrath wreak wreck wrest
+    wring wrist write wrong wrote wrung wryly yacht yearn yeast yield yodel
+    yokel young yours youth yucca yummy zebra zesty zilch zonal
+  `.trim().split(/\s+/);
+
+const ANSWERS = WORDS;
+const VALID = new Set(WORDS);
+const MAX_GUESSES = 6;
+const SIZE = 5;
+const DAY = 86400000;
+
+const LS = {
+  stats: "wordle.stats",
+  state: "wordle.state",
+  hard: "wordle.hard"
+};
+
+const boardEl = document.getElementById("board");
+const keyboardEl = document.getElementById("keyboard");
+const toastEl = document.getElementById("toast");
+const bannerEl = document.getElementById("banner");
+const modalEl = document.getElementById("modal");
+
+let row = 0;
+let col = 0;
+let guess = [];
+let target = "";
+let results = [];
+let over = false;
+let locked = false;
+let hard = false;
+
+function todayIndex() {
+  return Math.floor(Date.now() / DAY);
+}
+
+function pickTarget() {
+  return ANSWERS[Math.floor(Math.random() * ANSWERS.length)];
+}
+
+function score(g, t) {
+  const out = Array(g.length).fill("absent");
+  const pool = {};
+  for (let i = 0; i < g.length; i++) {
+    if (g[i] === t[i]) out[i] = "correct";
+    else pool[t[i]] = (pool[t[i]] || 0) + 1;
+  }
+  for (let i = 0; i < g.length; i++) {
+    if (out[i] === "correct") continue;
+    if (pool[g[i]] > 0) { out[i] = "present"; pool[g[i]]--; }
+  }
+  return out;
+}
+
+function buildBoard() {
+  boardEl.innerHTML = "";
+  for (let r = 0; r < MAX_GUESSES; r++) {
+    const rowEl = document.createElement("div");
+    rowEl.className = "row";
+    rowEl.dataset.row = r;
+    for (let c = 0; c < SIZE; c++) {
+      const t = document.createElement("div");
+      t.className = "tile";
+      t.dataset.col = c;
+      rowEl.appendChild(t);
+    }
+    boardEl.appendChild(rowEl);
+  }
+}
+
+const KEYS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
+const keyEls = {};
+
+function buildKeyboard() {
+  keyboardEl.innerHTML = "";
+  KEYS.forEach((letters, i) => {
+    const rowEl = document.createElement("div");
+    rowEl.className = "krow";
+    if (i === 2) {
+      const enter = mkKey("Enter", "wide", "Enter");
+      enter.dataset.code = "enter";
+      rowEl.appendChild(enter);
+    }
+    for (const ch of letters) {
+      const k = mkKey(ch, "", ch);
+      k.dataset.letter = ch;
+      rowEl.appendChild(k);
+    }
+    if (i === 2) {
+      const del = mkKey("Bksp", "wide", "\u232B");
+      del.dataset.code = "back";
+      rowEl.appendChild(del);
+    }
+    keyboardEl.appendChild(rowEl);
+  });
+}
+
+function mkKey(label, extra, text) {
+  const k = document.createElement("button");
+  k.className = "key " + extra;
+  k.textContent = text;
+  keyEls[label === "Enter" ? "enter" : label === "Bksp" ? "back" : label] = k;
+  return k;
+}
+
+function tilesOf(r) {
+  return Array.from(boardEl.querySelectorAll(`.row[data-row="${r}"] .tile`));
+}
+
+function setKeyState(letter, state) {
+  const k = keyEls[letter];
+  if (!k) return;
+  const rank = { absent: 1, present: 2, correct: 3 };
+  const cur = k.dataset.state;
+  if (cur && rank[cur] >= rank[state]) return;
+  k.dataset.state = state;
+  k.classList.remove("correct", "present", "absent");
+  k.classList.add(state);
+}
+
+function toast(msg, kind) {
+  toastEl.textContent = msg;
+  toastEl.className = "toast" + (kind ? " " + kind : "");
+  clearTimeout(toast._t);
+  if (msg) toast._t = setTimeout(() => { toastEl.textContent = ""; }, 2400);
+}
+
+function hardModeViolation(word) {
+  for (let i = 0; i < results.length; i++) {
+    for (let j = 0; j < SIZE; j++) {
+      const st = results[i][j];
+      const ch = word[j];
+      if (st === "correct" && ch !== lastGuessAt(i, j)) return `Letter ${lastGuessAt(i, j).toUpperCase()} must stay in position ${j + 1}.`;
+      if (st === "present" && !word.includes(lastGuessAt(i, j))) return `Letter ${lastGuessAt(i, j).toUpperCase()} must be used again.`;
+    }
+  }
+  return null;
+}
+
+function lastGuessAt(r, j) {
+  return guesses[r][j];
+}
+
+let guesses = [];
+
+function input(ch) {
+  if (ch === "enter") ch = "Enter";
+  else if (ch === "back") ch = "Backspace";
+  if (over || locked) return;
+  if (ch === "Backspace") {
+    if (col === 0) return;
+    col--; guess.pop();
+    const t = tilesOf(row)[col];
+    t.textContent = "";
+    t.classList.remove("filled");
+    return;
+  }
+  if (ch === "Enter") { submit(); return; }
+  if (!/^[a-zA-Z]$/.test(ch)) return;
+  if (col >= SIZE) return;
+  ch = ch.toLowerCase();
+  guess.push(ch);
+  const t = tilesOf(row)[col];
+  t.textContent = ch.toUpperCase();
+  t.classList.add("filled", "pop");
+  setTimeout(() => t.classList.remove("pop"), 130);
+  col++;
+}
+
+function submit() {
+  if (col < SIZE) { toast("Not enough letters"); return; }
+  const word = guess.join("");
+
+  if (!VALID.has(word)) {
+    toast("Not in word list");
+    shake();
+    return;
+  }
+  if (hard) {
+    const v = hardModeViolation(word);
+    if (v) { toast(v); shake(); return; }
+  }
+
+  locked = true;
+  toast("");
+  guesses[row] = word;
+  const res = score(word, target);
+  results.push(res);
+
+  const tiles = tilesOf(row);
+  tiles.forEach((t, i) => setTimeout(() => {
+    t.classList.add("flip");
+    setTimeout(() => {
+      t.textContent = word[i].toUpperCase();
+      t.classList.remove("filled");
+      t.classList.add(res[i]);
+      setKeyState(word[i].toUpperCase(), res[i]);
+      t.classList.remove("flip");
+    }, 260);
+  }, i * 320));
+
+  const win = word === target;
+  const total = (row + 1) * 320 + SIZE * 320;
+
+  setTimeout(() => {
+    locked = false;
+    if (win) { endGame(true); return; }
+    if (row === MAX_GUESSES - 1) { endGame(false); return; }
+    row++; col = 0; guess = [];
+  }, total + 60);
+}
+
+function shake() {
+  const r = boardEl.querySelector(`.row[data-row="${row}"]`);
+  r.animate(
+    [{ transform: "translateX(-6px)" }, { transform: "translateX(6px)" },
+     { transform: "translateX(-3px)" }, { transform: "translateX(0)" }],
+    { duration: 260 }
+  );
+}
+
+function shareGrid() {
+  const sq = { correct: "\u{1F7E9}", present: "\u{1F7E1}", absent: "\u{2B1B}" };
+  let out = `Wordle ${results.length}/${MAX_GUESSES}${hard ? " (hard)" : ""}\n\n`;
+  for (let i = 0; i < results.length; i++) {
+    out += results[i].map((s) => sq[s]).join("") + "\n";
+  }
+  return out;
+}
+
+function stats() {
+  try { return JSON.parse(localStorage.getItem(LS.stats)) || { played: 0, won: 0, streak: 0, max: 0, dist: [0,0,0,0,0,0] }; }
+  catch { return { played: 0, won: 0, streak: 0, max: 0, dist: [0,0,0,0,0,0] }; }
+}
+function saveStats(s) { localStorage.setItem(LS.stats, JSON.stringify(s)); }
+
+function endGame(won) {
+  over = true;
+  const s = stats();
+  s.played++;
+  if (won) {
+    s.won++;
+    s.streak++;
+    s.max = Math.max(s.max, s.streak);
+    s.dist[results.length - 1]++;
+  } else {
+    s.streak = 0;
+  }
+  saveStats(s);
+  saveState();
+  setTimeout(() => showModal(won ? "won" : "lost"), 500);
+}
+
+function showModal(state) {
+  const s = stats();
+  const live = state === "stats";
+  const won = state === "won";
+  const pct = s.played ? Math.round((s.won / s.played) * 100) : 0;
+  let dist = "";
+  for (let i = 0; i < MAX_GUESSES; i++) {
+    const n = s.dist[i];
+    const w = s.played ? Math.max(4, Math.round((n / s.played) * 100)) : 4;
+    dist += `<div><i>${i + 1}</i><u style="width:${w}%">${n}</u></div>`;
+  }
+  const title = live ? "Statistics" : won ? "You won!" : "Game over";
+  const blurb = live
+    ? `<span style="color:var(--sub)">${hard ? "Hard mode on." : "Hard mode off."}</span>`
+    : won
+      ? "Solved in " + results.length + (results.length === 1 ? " try." : " tries.")
+      : `Answer was <b style="color:var(--text)">${target.toUpperCase()}</b>`;
+  modalEl.innerHTML = `
+    <h2>${title}</h2>
+    <div class="stats-grid">
+      <div class="stat"><b>${s.played}</b><span>Played</span></div>
+      <div class="stat"><b>${pct}%</b><span>Win rate</span></div>
+      <div class="stat"><b>${s.streak}</b><span>Streak</span></div>
+      <div class="stat"><b>${s.max}</b><span>Max streak</span></div>
+    </div>
+    <div class="dist">${dist}</div>
+    <div style="font-size:.85rem;margin-bottom:10px;color:var(--sub)">${blurb}</div>
+    ${live ? "" : `<button id="m-share">Share</button>`}
+    <button id="m-new" class="alt">New game</button>
+    <button id="m-close" class="alt">Close</button>
+    <textarea id="share-out" readonly></textarea>
+  `;
+  bannerEl.classList.add("show");
+  const shareBtn = modalEl.querySelector("#m-share");
+  if (shareBtn) shareBtn.onclick = () => {
+    const txt = shareGrid();
+    const ta = modalEl.querySelector("#share-out");
+    ta.style.display = "block";
+    ta.value = txt;
+    ta.select();
+    navigator.clipboard?.writeText(txt).catch(() => document.execCommand("copy"));
+    toast("Result copied", "good");
+  };
+  modalEl.querySelector("#m-new").onclick = () => { hideModal(); reset(); };
+  modalEl.querySelector("#m-close").onclick = hideModal;
+}
+
+function hideModal() { bannerEl.classList.remove("show"); }
+
+function saveState() {
+  localStorage.setItem(LS.state, JSON.stringify({
+    day: todayIndex(), target, guesses, results, over
+  }));
+}
+
+function loadState() {
+  try { return JSON.parse(localStorage.getItem(LS.state)); } catch { return null; }
+}
+
+function restore(st) {
+  target = st.target;
+  over = st.over;
+  for (let i = 0; i < st.guesses.length; i++) {
+    const word = st.guesses[i];
+    guesses[i] = word;
+    results[i] = st.results[i];
+    const tiles = tilesOf(i);
+    word.split("").forEach((ch, j) => {
+      tiles[j].textContent = ch.toUpperCase();
+      tiles[j].classList.add(st.results[i][j]);
+      setKeyState(ch.toUpperCase(), st.results[i][j]);
+    });
+  }
+  row = st.guesses.length;
+  col = 0; guess = [];
+  if (st.over) {
+    const last = st.guesses[st.guesses.length - 1];
+    setTimeout(() => showModal(last === target ? "won" : "lost"), 200);
+  }
+}
+
+function reset() {
+  row = 0; col = 0; guess = []; results = []; guesses = [];
+  over = false; locked = false;
+  target = pickTarget();
+  buildBoard();
+  Object.values(keyEls).forEach((k) => {
+    delete k.dataset.state;
+    k.classList.remove("correct", "present", "absent");
+  });
+  toast("");
+  localStorage.removeItem(LS.state);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (bannerEl.classList.contains("show")) {
+    if (e.key === "Escape") hideModal();
+    return;
+  }
+  if (e.key === "Backspace") input("Backspace");
+  else if (e.key === "Enter") input("Enter");
+  else input(e.key);
+});
+
+keyboardEl.addEventListener("click", (e) => {
+  const k = e.target.closest(".key");
+  if (!k) return;
+  if (k.dataset.code) input(k.dataset.code);
+  else input(k.dataset.letter);
+});
+
+document.getElementById("btn-new").onclick = () => { hideModal(); reset(); };
+document.getElementById("btn-stats").onclick = () => showModal("stats");
+bannerEl.addEventListener("click", (e) => { if (e.target === bannerEl) hideModal(); });
+
+const hardBtn = document.getElementById("btn-hard");
+hard = localStorage.getItem(LS.hard) === "1";
+function paintHard() { hardBtn.textContent = hard ? "Hard mode: on" : "Hard mode: off"; }
+hardBtn.onclick = () => {
+  if (!over && results.length > 0) { toast("Can't change after first guess"); return; }
+  hard = !hard;
+  localStorage.setItem(LS.hard, hard ? "1" : "0");
+  paintHard();
+};
+paintHard();
+
+buildBoard();
+buildKeyboard();
+
+const st = loadState();
+if (st && st.day === todayIndex()) restore(st);
+else reset();
+</script>
+</body>
+</html>
